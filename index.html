@@ -98,52 +98,65 @@
     //tamanho maximo passowd
     let passwordLength = 16
 
+    const lowercaseChars = "abcdefghjkmnpqrstuvwxyz"
+    const uppercaseChars = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    const numberChars = "123456789"
+    const symbolChars = "?!@&*()[]"
+
+    //grupos de caracteres selecionados (minúsculas sempre entram)
+    function getSelectedGroups() {
+      const groups = [lowercaseChars]
+      if (uppercase.checked) groups.push(uppercaseChars)
+      if (numbercheck.checked) groups.push(numberChars)
+      if (symbolcheck.checked) groups.push(symbolChars)
+      return groups
+    }
+
+    //número aleatório seguro entre 0 e max - 1, descartando valores que causariam viés
+    function randomInt(max) {
+      const limit = Math.floor(2 ** 32 / max) * max
+      const buffer = new Uint32Array(1)
+      do {
+        crypto.getRandomValues(buffer)
+      } while (buffer[0] >= limit)
+      return buffer[0] % max
+    }
+
     function generatePassword() {
-      let  chars = "abcdefghjkmnpqrstuvwxyz"
+      const groups = getSelectedGroups()
+      const chars = groups.join("")
 
-        const uppercaseChars  = "ABCDEFGHJKLMNPQRSTUVWXYZ"
-        const numberChars = "123456789"
-        const symbolChars = "?!@&*()[]"
-
-        if(uppercase.checked){
-        chars += uppercaseChars
-    }
-    else if(numbercheck.checked){
-      chars += numberChars
-    }
-    else{
-      chars += symbolChars
-    }
-    let password = ""
-
-      for (let i = 0; i < passwordLength; i++) {
-        const randomNumber = Math.floor(Math.random() * chars.length)
-        password += chars.substring(randomNumber, randomNumber + 1)
+      //garante ao menos um caractere de cada grupo selecionado
+      const password = groups.map((group) => group[randomInt(group.length)])
+      while (password.length < passwordLength) {
+        password.push(chars[randomInt(chars.length)])
       }
 
-      inputEl.value = password
+      //embaralha para que os caracteres garantidos não fiquem sempre no início
+      for (let i = password.length - 1; i > 0; i--) {
+        const j = randomInt(i + 1)
+        ;[password[i], password[j]] = [password[j], password[i]]
+      }
+
+      inputEl.value = password.join("")
       calculateQuality()
     }
 
     /*calculo barra de segurança*/
    
     function calculateQuality() {
-        // T*0.25 + M*0.15 + N*0.25 + S*0.35 = 100
-        const percent = Math.round(
-          (passwordLength / 64) * 25 +
-            (uppercase.checked ? 15 : 0) +
-            (numbercheck.checked ? 25 : 0) +
-            (symbolcheck.checked ? 35 : 0)
-        )
+        // entropia estimada em bits: tamanho * log2(caracteres possíveis); 128 bits = 100%
+        const bits = passwordLength * Math.log2(getSelectedGroups().join("").length)
+        const percent = Math.min(100, Math.round((bits / 128) * 100))
 
         indicator.style.width = `${percent}%`
 
-        if (percent > 69) {
+        if (bits >= 75) {
           // safe
           indicator.classList.remove("critical")
           indicator.classList.remove("warning")
           indicator.classList.add("safe")
-        } else if (percent > 50) {
+        } else if (bits >= 50) {
           // warning
           indicator.classList.remove("critical")
           indicator.classList.add("warning")
@@ -171,7 +184,7 @@
     
     const passwordLengthEl = document.querySelector("#password-length")
       passwordLengthEl.addEventListener("input", function () {
-        passwordLength = passwordLengthEl.value
+        passwordLength = Number(passwordLengthEl.value)
         //alterando o numero do range
         document.querySelector("#password-length-text").innerText =
           passwordLength
